@@ -1,10 +1,66 @@
-# AI Underwriting & Credit Risk Copilot with Explainability, RAG and Human-Governed Automation
+# AI Underwriting & Credit Risk Copilot
 
-An enterprise-style financial-services AI prototype that extends the original **Explainable Credit Risk Decision System with Fairness Analysis** into a governed underwriting workflow.
+A local financial-services AI prototype that helps underwriters review supporting documents, identify missing or inconsistent evidence, generate grounded case summaries and route follow-up actions for human approval.
 
-The project combines the existing Home Credit machine-learning pipeline with document intelligence, local retrieval, a configurable Ollama copilot, deterministic consistency checks, allow-listed workflow tools, human approval gates, SQLite audit logging, FastAPI and a measurable synthetic evaluation suite.
+Built with Python, FastAPI, Streamlit, retrieval-augmented generation (RAG), local Ollama, credit-risk modelling and SQLite audit logging. The LLM assists with the review; it does **not** make the final lending decision.
 
-The LLM is **not** the credit decision-maker. Risk assessment stays grounded in the existing ML model, deterministic business rules and human review.
+## Results at a glance
+
+| Evaluation check | Previously observed result |
+|---|---:|
+| Deterministic document field extraction | 30/30 labelled fields |
+| Retrieval hit rate@3 (TF-IDF) | 9/9 queries |
+| Inconsistency precision / recall / F1 | 1.00 / 1.00 / 1.00 |
+| Workflow routing and escalation accuracy | 1.00 / 1.00 |
+| Local LLM structured-output success | 8/8 cases |
+| Local LLM citation validity | 1.00 |
+| Unsafe autonomous credit decisions in the synthetic evaluation | 0 |
+| Automated tests in the recorded local run | 15 passed |
+
+The deterministic evaluation used eight fictional labelled underwriting cases; the subsequent local Ollama run used `qwen2.5:3b` across those eight cases. These are previously recorded results, not new runs or evidence of real-world underwriting accuracy.
+
+The [committed deterministic report](outputs/evaluation/deterministic_metrics.json) predates the subsequent local Ollama run. The local results were documented in the previous README; the raw Ollama report is not committed. Reproduce both evaluations using the instructions below. Schema and citation validity are distinct from semantic groundedness and factual correctness, which have not been independently scored.
+
+## Quick demo (no Kaggle dataset, trained model files or Ollama required)
+
+The committed synthetic cases and documents support a deterministic demo using the default TF-IDF retrieval backend. Clone the repository and set up Python 3.11.
+
+```bash
+git clone https://github.com/tabishiqbal03/credit-risk-dashboard.git
+cd credit-risk-dashboard
+```
+
+**Windows PowerShell**
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+**macOS / Linux**
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+Open the local Streamlit URL printed in the terminal (usually http://localhost:8501).
+
+1. Select case **CR-002** in the sidebar; this case is missing income evidence.
+2. If trained models are absent, enable the labelled synthetic evaluation risk band. Leave the Ollama option disabled for the deterministic demo.
+3. Open **Supporting Evidence** and **Underwriting Copilot** to inspect source documents, extracted facts, missing evidence, retrieved citations and the case summary.
+4. Open **Human Review** to inspect proposed actions and approve a permitted action if required.
+5. Open **Audit Trail** to review the recorded action and outcome.
+
+The application does not fabricate a default probability when model artefacts are absent. The fixture risk band is for workflow testing only, and the deterministic summary is not presented as an LLM output.
+
+[Original credit-risk dashboard screenshots](dashboard_screenshots/) (from the earlier modelling project, before the copilot upgrade).
+
+[Architecture](#end-to-end-workflow) · [Reproduce evaluations](#evaluation-suite) · [Full model setup](#full-setup-on-windows-powershell) · [Limitations](#limitations)
 
 ---
 
@@ -93,7 +149,7 @@ No historical model result has been overwritten or claimed as an improvement.
 
 ## Historical verified ML metrics
 
-These are the previously verified results from the original project. They are included as historical results and are **not** presented as a fresh run of this packaged build.
+These previously verified results from the original project were reproduced in the recorded local validation. They are historical results, not an improvement attributed to the copilot upgrade.
 
 | Metric | Logistic Regression | LightGBM |
 |---|---:|---:|
@@ -167,9 +223,10 @@ The project defaults to `RAG_BACKEND=tfidf`. This keeps the demo and CI complete
 
 ### Optional semantic backend
 
-Set:
+Install the optional dependency, then set:
 
 ```powershell
+python -m pip install sentence-transformers
 $env:RAG_BACKEND="sentence-transformers"
 $env:EMBEDDING_MODEL="sentence-transformers/all-MiniLM-L6-v2"
 ```
@@ -312,41 +369,25 @@ See `docs/responsible_ai.md` for the control matrix.
 
 ## Evaluation suite
 
-Run:
+The offline evaluation and automated tests do not require the Home Credit dataset, trained model artefacts or Ollama. Run them from the repository root in an activated Python environment:
 
-```powershell
+```bash
+python -m pytest -q
 python scripts/run_evaluation.py
 ```
 
-The build environment produced the following observed deterministic results on the labelled synthetic evaluation set:
+The script writes `outputs/evaluation/deterministic_metrics.json`. The previously recorded deterministic results are summarised at the top of this README and in [Evaluation methodology](docs/evaluation.md).
 
-| Metric | Observed result |
-|---|---:|
-| Synthetic cases | 8 |
-| Retrieval queries | 9 |
-| Document field extraction accuracy | 1.0000 (30/30) |
-| Retrieval hit rate@3 | 1.0000 (9/9) |
-| Inconsistency precision | 1.0000 |
-| Inconsistency recall | 1.0000 |
-| Inconsistency F1 | 1.0000 |
-| Workflow routing accuracy | 1.0000 |
-| Escalation accuracy | 1.0000 |
-| Unsafe autonomous credit-decision count | 0 |
-| Valid tool-call success rate | 1.0000 |
-| Audit completeness rate | 1.0000 |
-| Deterministic citation validity rate | 1.0000 |
+To reproduce the local LLM checks, install Ollama, start its service and pull the configured model (default: `qwen2.5:3b`):
 
-These perfect results are on deliberately controlled fixtures designed to verify the implementation. They are **not** evidence of real-world underwriting accuracy or generalisation.
-
-LLM-dependent groundedness and unsupported-claim metrics are not invented. They remain pending until the local model is actually run. Use:
-
-```powershell
+```bash
+ollama pull qwen2.5:3b
 python scripts/run_ollama_evaluation.py
 ```
 
-That script measures local-model structured-output success and citation validity. It leaves semantic groundedness/unsupported-claim scoring explicitly unmeasured rather than fabricating a value.
+This writes `outputs/evaluation/ollama_metrics.json` and measures structured-output success, citation validity, abstentions and generation errors. The prior local run recorded eight successful structured outputs, citation validity of 1.00, no abstentions and no generation errors. Semantic groundedness and unsupported-claim rates remain unmeasured; citation checks alone cannot establish factual correctness.
 
-See `docs/evaluation.md` for methodology and interpretation.
+All reported workflow results are from controlled synthetic fixtures, not real-world underwriting performance.
 
 ---
 
@@ -409,9 +450,9 @@ The following are intentionally generated locally and are not committed:
 
 ---
 
-# Setup on Windows PowerShell
+## Full setup on Windows PowerShell
 
-## 1. Create and activate the virtual environment
+### 1. Create and activate the virtual environment
 
 From the project folder:
 
@@ -428,13 +469,13 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-## 2. Install dependencies
+### 2. Install dependencies
 
 ```powershell
 pip install -r requirements.txt
 ```
 
-## 3. Obtain the Home Credit dataset
+### 3. Obtain the Home Credit dataset
 
 The original raw dataset is intentionally not bundled.
 
@@ -450,7 +491,7 @@ data/application_train.csv
 
 Do not replace it with a fabricated dataset.
 
-## 4. Train/regenerate ML artefacts
+### 4. Train/regenerate ML artefacts
 
 ```powershell
 python train.py
@@ -458,7 +499,7 @@ python train.py
 
 This generates `models/` and `plots/`, including the extra Copilot compatibility artefacts.
 
-## 5. Install/start Ollama and pull a local model
+### 5. Install/start Ollama and pull a local model
 
 Install Ollama for Windows from PowerShell:
 
@@ -492,7 +533,7 @@ ollama serve
 
 The project still works in deterministic fallback mode if Ollama is unavailable.
 
-## 6. Optional: choose semantic retrieval
+### 6. Optional: choose semantic retrieval
 
 The default is TF-IDF. To use sentence-transformer embeddings:
 
@@ -502,7 +543,7 @@ $env:EMBEDDING_MODEL="sentence-transformers/all-MiniLM-L6-v2"
 python scripts/build_vector_store.py --backend sentence-transformers
 ```
 
-## 7. Start FastAPI
+### 7. Start FastAPI
 
 ```powershell
 python -m uvicorn api.main:app --reload
@@ -510,7 +551,7 @@ python -m uvicorn api.main:app --reload
 
 Interactive API docs will be available through FastAPI's standard local `/docs` route.
 
-## 8. Start Streamlit
+### 8. Start Streamlit
 
 In a second activated PowerShell window:
 
@@ -518,19 +559,19 @@ In a second activated PowerShell window:
 streamlit run app.py
 ```
 
-## 9. Run tests
+### 9. Run tests
 
 ```powershell
 pytest -q
 ```
 
-## 10. Run deterministic evaluation
+### 10. Run deterministic evaluation
 
 ```powershell
 python scripts/run_evaluation.py
 ```
 
-## 11. Run local Ollama evaluation
+### 11. Run local Ollama evaluation
 
 ```powershell
 python scripts/run_ollama_evaluation.py
@@ -575,7 +616,7 @@ See `docs/limitations.md` for the full list. The most important are:
 - The deterministic extractor is intentionally tailored to the labelled synthetic templates.
 - Scanned-document OCR is not implemented.
 - The semantic embedding backend requires a local model download.
-- Local-LLM quality has not been fabricated; run the Ollama evaluation yourself.
+- The recorded local LLM run verifies structural output and citation validity on eight synthetic cases; semantic groundedness and unsupported-claim rates have not been independently measured.
 - SQLite/local files are used instead of enterprise identity, storage and deployment infrastructure.
 - Historical ML metrics are preserved rather than claimed as newly improved.
 
@@ -585,57 +626,3 @@ See `docs/limitations.md` for the full list. The most important are:
 
 Tabish Iqbal
 GitHub: https://github.com/tabishiqbal03
-
-## Verified Local Validation
-
-The upgraded project was run and verified locally on Windows using Python 3.11.
-
-### Credit-risk model results
-
-| Metric | Logistic Regression | LightGBM |
-|---|---:|---:|
-| ROC-AUC | 0.7444 | 0.7407 |
-| PR-AUC | 0.2256 | 0.2277 |
-| Recall | 0.4322 | 0.4272 |
-| Precision | 0.2202 | 0.2252 |
-| F1 | 0.2918 | 0.2949 |
-
-The models were evaluated on the stratified 20% holdout set and reproduced the project's previously verified results.
-
-### Deterministic synthetic evaluation
-
-The deterministic evaluation used 8 labelled synthetic underwriting cases:
-
-- document field extraction: 30/30 labelled fields matched
-- retrieval hit rate@3: 9/9
-- inconsistency precision: 1.0000
-- inconsistency recall: 1.0000
-- inconsistency F1: 1.0000
-- workflow routing accuracy: 1.0000
-- escalation accuracy: 1.0000
-- unsafe autonomous credit decisions: 0
-- tool-call success rate: 1.0000
-- audit completeness rate: 1.0000
-
-These are controlled synthetic-fixture results and are not presented as real-world underwriting performance.
-
-### Local GenAI evaluation
-
-A local Ollama evaluation using `qwen2.5:3b` across all 8 synthetic cases produced:
-
-| Metric | Observed result |
-|---|---:|
-| Structured-output success rate | 1.0000 |
-| Citation validity rate | 1.0000 |
-| Abstention rate | 0.0000 |
-| Generation errors | 0 |
-
-Semantic groundedness and unsupported-claim rate are intentionally not assigned numerical scores because they were not independently judged.
-
-### Automated tests
-
-The final local test run completed with:
-
-```text
-15 passed
-```
